@@ -2,7 +2,7 @@
 
 The proof of concept behind the [posit::conf(2026)](https://conf.posit.co/) talk of the same name.
 
-**Talk Abstract:** A demonstration of how to build a reliable workflow for automated metric 
+A demonstration of how to build a reliable workflow for automated metric 
 reporting using AI agents when you don't have access to a formal context management system. 
 The talk details a system designed to prevent AI analysis errors by providing the agent 
 with a context archive, including data dictionaries, business logic through prewritten 
