@@ -1,32 +1,39 @@
 source(here::here("R", "live_report.R"))
 source(here::here("R", "context_archive.R"))
 
-# What the report runner and the chat app share: where the sandboxed REPL is,
-# how a snapshot is handed to it, and what the model is told about the data and
-# the approved context. Two agents warned differently about the same traps
+# What the report runner and the chat app share: where the sandboxed R session
+# is, how a snapshot is handed to it, and what the model is told about the data
+# and the approved context. Two agents warned differently about the same traps
 # would be two AI systems; the point is that there is one. What the data means
-# comes from data-dict.yaml, which the chat hands to commons as it is.
+# comes from data-dict.yaml, which the chat hands to commons as it is and the
+# runner reads through live_dictionary_prompt() below.
 
 LIVE_DICTIONARY <- "data-dict.yaml"
 
-# deploy.R bundles a Linux build at bin/mcp-repl for Connect. Locally that file
-# is the wrong architecture, so it is used only if it runs. The installer puts
-# a copy in ~/.local/bin, which a render or Shiny process often does not have
-# on PATH.
-live_repl_binary <- function() {
-  bundled <- here::here("bin", "mcp-repl")
+# deploy.R bundles the Linux release under bin/mcp-console/ for Connect: the
+# binary in bin/, its sandbox helpers in libexec/ beside it. Locally that is
+# the wrong architecture, so it is used only if it runs. `uv tool install`
+# puts a copy in ~/.local/bin, which a render or Shiny process often does not
+# have on PATH.
+live_console_binary <- function() {
+  bundled <- here::here("bin", "mcp-console", "bin", "mcp-console")
   if (file.exists(bundled)) {
-    if (file.access(bundled, mode = 1L) != 0L) Sys.chmod(bundled, "0755")
-    runs <- suppressWarnings(system2(bundled, "--help", stdout = FALSE, stderr = FALSE))
+    # A deployed bundle does not keep execute bits, and the console starts its
+    # sandbox through the helpers in libexec/.
+    helpers <- list.files(here::here("bin", "mcp-console", "libexec"), full.names = TRUE)
+    for (file in c(bundled, helpers)) {
+      if (file.access(file, mode = 1L) != 0L) Sys.chmod(file, "0755")
+    }
+    runs <- suppressWarnings(system2(bundled, "--version", stdout = FALSE, stderr = FALSE))
     if (identical(runs, 0L)) return(bundled)
   }
-  found <- Sys.which("mcp-repl")[[1]]
+  found <- Sys.which("mcp-console")[[1]]
   if (nzchar(found)) return(found)
-  fallback <- path.expand("~/.local/bin/mcp-repl")
+  fallback <- path.expand("~/.local/bin/mcp-console")
   if (file.exists(fallback)) return(fallback)
   stop(
-    "mcp-repl not found. Install it with:\n",
-    "  curl -fsSL https://raw.githubusercontent.com/posit-dev/mcp-repl/main/scripts/install.sh | sh",
+    "mcp-console not found. Install it with:\n",
+    "  uv tool install mcp-console",
     call. = FALSE
   )
 }
@@ -50,43 +57,44 @@ live_recipes_source <- function(snapshot) {
   )
 }
 
-# mcp-repl's sandbox mode. workspace-write confines the worker to the directory
-# it is spawned in, the scratch directory below. INBOX_REPL_SANDBOX overrides
-# it for experiments; the values are mcp-repl's own.
-live_repl_sandbox <- function() {
-  Sys.getenv("INBOX_REPL_SANDBOX", "workspace-write")
+# mcp-console's sandbox profile. "workspace" lets the worker write inside its
+# project, the scratch directory below, and nowhere else. INBOX_CONSOLE_SANDBOX
+# overrides it for experiments; the values are mcp-console's own ("read_only"
+# leaves the model unable to save its evidence).
+live_console_sandbox <- function() {
+  Sys.getenv("INBOX_CONSOLE_SANDBOX", "workspace")
 }
 
-# The REPL is spawned with this directory as its working directory, so the
-# workspace it may write to is this and not the repository, and saved tables
-# land where the caller can read them back. The arguments are the ones the
-# marketing generator deploys with; the release deploy.R pins is the one that
-# runs on Connect.
-live_repl_scratch <- function(snapshot, binary = live_repl_binary(),
-                              sandbox = live_repl_sandbox()) {
-  dir <- tempfile("inbox-repl-")
+# The console's project is this directory, so the workspace it may write to is
+# this and not the repository, and saved tables land where the caller can read
+# them back.
+live_console_scratch <- function(snapshot) {
+  dir <- tempfile("inbox-console-")
   dir.create(dir, recursive = TRUE)
   saveRDS(snapshot, file.path(dir, "snapshot.rds"))
   writeLines(live_recipes_source(snapshot), file.path(dir, "recipes.R"))
-  config <- file.path(dir, "mcp-repl.json")
-  jsonlite::write_json(list(mcpServers = list(`r-repl` = list(
-    command = binary,
-    args = list("--sandbox", sandbox, "--interpreter", "r")
-  ))), config, auto_unbox = TRUE, pretty = TRUE)
-  list(dir = dir, config = config)
+  list(dir = dir)
 }
 
-# Spawned from the scratch directory so its writable workspace is that
-# directory, not wherever the caller is running.
-live_repl_tools <- function(scratch) {
-  # mcp-repl starts R by name. On Connect R lives under /opt/R and is not on
-  # PATH, so the REPL would start and then fail on its first call.
-  path <- strsplit(Sys.getenv("PATH"), .Platform$path.sep, fixed = TRUE)[[1]]
-  if (!R.home("bin") %in% path) {
-    Sys.setenv(PATH = paste(c(R.home("bin"), path), collapse = .Platform$path.sep))
-  }
-  tools <- withr::with_dir(scratch$dir, mcptools::mcp_tools(config = scratch$config))
-  if (!length(tools)) stop("The REPL exposed no tools.", call. = FALSE)
+# The whole configuration, spelled out, so no config file on the host changes
+# what an unattended run can do. Only R is offered: the recipes are R, and a
+# second language is a second way to compute a number differently. R is this
+# installation with its installed packages, which on Connect are the bundle's:
+# resolution "disabled" keeps the console from fetching packages on a schedule,
+# and R_LIBS hands the worker the library this process already uses.
+live_console_config <- function(sandbox = live_console_sandbox()) {
+  mcp.console::ConsoleConfig(
+    languages = "r",
+    r = list(executable = file.path(R.home("bin"), "R"), resolution = "disabled"),
+    sandbox = list(profile = sandbox),
+    environment = list(R_LIBS = paste(.libPaths(), collapse = .Platform$path.sep))
+  )
+}
+
+live_console_tools <- function(scratch, binary = live_console_binary(),
+                               config = live_console_config()) {
+  tools <- mcp.console::console_tools(config = config, project = scratch$dir, path = binary)
+  if (!length(tools)) stop("The console exposed no tools.", call. = FALSE)
   tools
 }
 
@@ -97,11 +105,22 @@ live_log <- function(...) {
   cat(format(Sys.time(), "%H:%M:%S"), paste0(..., collapse = ""), "\n", file = stderr())
 }
 
+# A tool result's value as text. mcp-console returns its output as content
+# objects rather than a string, and format() on those prints the class.
+live_result_text <- function(value) {
+  if (S7::S7_inherits(value, ellmer::ContentText)) return(value@text)
+  if (is.list(value) && !is.data.frame(value)) {
+    return(paste(vapply(value, live_result_text, character(1)), collapse = " "))
+  }
+  if (S7::S7_inherits(value, ellmer::Content)) return(paste0("<", class(value)[[1]], ">"))
+  paste(format(value), collapse = " ")
+}
+
 # The conversation as clipped text. A run that ends without a report is read
 # back from this.
 live_transcript <- function(turns, width = 300L) {
   clip <- function(x) {
-    x <- gsub("\\s+", " ", paste(format(x), collapse = " "))
+    x <- gsub("\\s+", " ", live_result_text(x))
     if (nchar(x) > width) paste0(substr(x, 1, width), " ...") else x
   }
   lines <- character()
@@ -161,23 +180,39 @@ live_snapshot_prompt <- function() {
   )
 }
 
-live_data_prompt <- function() {
-  paste(
-    "WHAT THE DATA WILL DO TO YOU IF YOU ARE CARELESS",
-    "- Recent cohorts have had less time to convert. Comparing conversion across",
-    "  cohorts of different ages shows a decline that is only delay. Compare over",
-    "  an equal window from entry, or say the newest cohort is incomplete.",
-    "- late_industry, late_deal_value and late_competitor are captured partway",
-    "  down the funnel and are blank for leads that stopped earlier. Grouping a",
-    "  full-funnel denominator by one of them silently changes the denominator.",
-    "- campaigns holds several values per lead. Splitting it before grouping",
-    "  counts a lead once per campaign. Report touches, not leads.",
-    "- Some stage dates were backfilled; the use_for_time_* flags say which are",
-    "  trustworthy for durations. A duration from a guessed date is fiction.",
-    "- won_as_of is what was known at the cutoff. There is no hindsight here and",
-    "  you should not imply any.",
-    sep = "\n"
-  )
+# data-dict.yaml as prompt text, for the runner. The chat hands the same file to
+# commons, which searches it; a scheduled run has no one to ask, so it gets the
+# whole dictionary up front. Columns, the governed definitions, and the
+# glossary, which is where the data's traps are named.
+live_dictionary_prompt <- function(path = here::here(LIVE_DICTIONARY)) {
+  dict <- yaml::read_yaml(path)
+  squish <- function(x) trimws(gsub("\\s+", " ", x))
+  table <- dict$tables[[1]]
+  columns <- vapply(table$columns, function(column) {
+    values <- column$values
+    if (!is.null(values)) {
+      values <- if (is.null(names(values))) unlist(values) else names(values)
+      values <- paste0(" One of: ", paste(values, collapse = ", "), ".")
+    }
+    paste0("- ", column$name, " (", column$type, "): ",
+      squish(column$description %||% ""), values %||% "")
+  }, character(1))
+  definitions <- vapply(table$definitions %||% list(), function(definition) {
+    paste0("- ", definition$name, " = ", squish(definition$expr), "\n  ",
+      squish(definition$description))
+  }, character(1))
+  glossary <- vapply(names(dict$glossary), function(term) {
+    paste0("- ", term, ": ", squish(dict$glossary[[term]]))
+  }, character(1))
+  paste(c(
+    "THE DATA (from data-dict.yaml, the dictionary the chat app uses too)",
+    squish(dict$description), squish(dict$details), "",
+    paste0("COLUMNS OF `", table$name, "`"), columns, "",
+    "DEFINITIONS (SQL over those columns; compute the same thing in dplyr)",
+    definitions, "",
+    "TERMS, AND WHAT THE DATA WILL DO TO YOU IF YOU ARE CARELESS",
+    glossary
+  ), collapse = "\n")
 }
 
 # The approved context, phrased for a prompt. context_archive() is the one

@@ -2489,48 +2489,50 @@
       "Maintainer": "Lionel Henry <lionel@posit.co>",
       "Repository": "CRAN"
     },
-    "mcptools": {
-      "Package": "mcptools",
-      "Version": "1.0.2",
-      "Source": "Repository",
-      "Title": "Model Context Protocol Servers and Clients",
-      "Authors@R": "c( person(\"Simon\", \"Couch\", , \"simon.couch@posit.co\", role = c(\"aut\", \"cre\"), comment = c(ORCID = \"0000-0001-5676-5107\")), person(\"Winston\", \"Chang\", , \"winston@posit.co\", role = \"aut\", comment = c(ORCID = \"0000-0002-1576-2126\")), person(\"Charlie\", \"Gao\", , \"charlie.gao@posit.co\", role = \"aut\", comment = c(ORCID = \"0000-0002-0750-061X\")), person(\"Posit Software, PBC\", role = c(\"cph\", \"fnd\"), comment = c(ROR = \"03wc8by49\")) )",
-      "Description": "Implements the Model Context Protocol (MCP). Users can start 'R'-based servers, serving functions as tools for large language models to call before responding to the user in MCP-compatible apps like 'Claude Desktop' and 'Claude Code', with options to run those tools inside of interactive 'R' sessions. On the other end, when 'R' is the client via the 'ellmer' package, users can register tools from third-party MCP servers to integrate additional context into chats.",
+    "mcp.console": {
+      "Package": "mcp.console",
+      "Version": "0.0.0.9000",
+      "Source": "GitHub",
+      "Title": "Use MCP Console with Typed Session Configuration",
+      "Authors@R": "person(\"Tomasz\", \"Kalinowski\", , \"kalinowskit@gmail.com\", role = c(\"aut\", \"cre\"))",
+      "Description": "Adds MCP Console to an 'ellmer' chat as a persistent workbench for R, Python, and DuckDB. Provides typed session configuration and sandbox permissions through the Console command-line interface.",
       "License": "MIT + file LICENSE",
-      "URL": "https://github.com/posit-dev/mcptools, https://posit-dev.github.io/mcptools/",
-      "BugReports": "https://github.com/posit-dev/mcptools/issues",
+      "URL": "https://posit-dev.github.io/mcp-console/r/, https://github.com/posit-dev/mcp-console",
+      "BugReports": "https://github.com/posit-dev/mcp-console/issues",
       "Depends": [
-        "R (>= 4.1.0)"
+        "R (>= 4.2.0)"
       ],
       "Imports": [
-        "cli",
-        "ellmer (>= 0.3.0)",
-        "httpuv",
-        "httr2 (>= 1.2.3)",
+        "ellmer (>= 0.5.0.9000)",
         "jsonlite",
-        "nanonext (>= 1.6.0)",
-        "openssl",
         "processx",
-        "promises",
-        "rlang",
-        "yaml"
+        "ps",
+        "reticulate (>= 1.47.0)",
+        "S7 (>= 0.2.2.9000)",
+        "utils"
       ],
       "Suggests": [
-        "callr",
+        "httr2",
         "knitr",
         "rmarkdown",
-        "testthat (>= 3.0.0)",
-        "withr"
+        "testthat (>= 3.3.2)",
+        "yaml12"
       ],
-      "VignetteBuilder": "knitr",
-      "Config/Needs/website": "tidyverse/tidytemplate",
       "Config/testthat/edition": "3",
       "Encoding": "UTF-8",
-      "Config/roxygen2/version": "8.0.0",
-      "NeedsCompilation": "no",
-      "Author": "Simon Couch [aut, cre] (ORCID: <https://orcid.org/0000-0001-5676-5107>), Winston Chang [aut] (ORCID: <https://orcid.org/0000-0002-1576-2126>), Charlie Gao [aut] (ORCID: <https://orcid.org/0000-0002-0750-061X>), Posit Software, PBC [cph, fnd] (ROR: <https://ror.org/03wc8by49>)",
-      "Maintainer": "Simon Couch <simon.couch@posit.co>",
-      "Repository": "CRAN"
+      "VignetteBuilder": "knitr",
+      "Roxygen": "list(markdown = TRUE)",
+      "Config/roxygen2/version": "8.1.1",
+      "Author": "Tomasz Kalinowski [aut, cre]",
+      "Maintainer": "Tomasz Kalinowski <kalinowskit@gmail.com>",
+      "RemoteType": "github",
+      "Remotes": "tidyverse/ellmer, RConsortium/S7",
+      "RemoteHost": "api.github.com",
+      "RemoteUsername": "posit-dev",
+      "RemoteRepo": "mcp-console",
+      "RemoteSubdir": "r",
+      "RemoteRef": "main",
+      "RemoteSha": "7c0bf1d8c79cf84e17b10d373d249daca8f991cf"
     },
     "memoise": {
       "Package": "memoise",

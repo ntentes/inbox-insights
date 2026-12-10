@@ -17,19 +17,26 @@
 # This script pins it once at the end of a deploy so the apps work before the
 # first scheduled run.
 #
-# Connect hosts are Linux, so the macOS mcp-repl is no use there. This script
-# fetches the Linux release into bin/ (gitignored) and bundles it with the
-# report. The chat does not need it; commons runs its own sandboxed R session. The release is pinned to one whose sandbox runs inside
-# a Connect container and whose protocol the current mcptools speaks; neither
-# holds for every release. After changing the pin, delete bin/mcp-repl so the
-# next run fetches the new one, and read the first run's log.
+# Connect hosts are Linux, so a macOS mcp-console is no use there. This script
+# fetches the Linux release into bin/mcp-console/ (gitignored) and bundles it
+# with the report: the binary and the sandbox helpers it runs beside, in the
+# layout the archive ships. The chat does not need it; commons runs its own
+# sandboxed R session. The release is pinned because the sandbox has to work
+# inside a Connect container and the protocol has to match the mcp.console
+# package in renv.lock; neither holds for every release. After changing the
+# pin, delete bin/mcp-console so the next run fetches the new one, and read the
+# first run's log.
 #
 # Scheduling and recipients are set in the Connect UI after the first deploy.
 # The email body has every style inline and the logo as a CID attachment
 # (rsc_email_images), so it survives clients that strip <style> and data: URIs.
 
-MCP_REPL_RELEASE <- "v0.2.0"
-MCP_REPL_TARGET <- "x86_64-unknown-linux-gnu"
+MCP_CONSOLE_RELEASE <- "v0.4.0"
+MCP_CONSOLE_TARGET <- "x86_64-unknown-linux-gnu"
+MCP_CONSOLE_DIR <- "bin/mcp-console"
+MCP_CONSOLE_FILES <- file.path(MCP_CONSOLE_DIR, c(
+  "bin/mcp-console", "libexec/bwrap", "libexec/mcp-console-sandbox"
+))
 
 # Everything the Rmd and the apps source, transitively, plus the files those
 # read. config.example.R is here because inbox_root() finds the project by it.
@@ -54,7 +61,7 @@ deployables <- list(
     name = "chickencloud-weekly-insights",
     title = "ChickenCloud Weekly Insights",
     document = "weekly-report.Rmd",
-    files = c("weekly-report.Rmd", "weekly-report.template.html", "data/funnel_cohort.csv", "bin/mcp-repl"),
+    files = c("weekly-report.Rmd", "weekly-report.template.html", "data/funnel_cohort.csv", MCP_CONSOLE_FILES),
     env = "ANTHROPIC_API_KEY"
   ),
   chat = list(
@@ -73,9 +80,9 @@ deployables <- list(
   )
 )
 
-mcp_repl_url <- function(release = MCP_REPL_RELEASE, target = MCP_REPL_TARGET) {
-  asset <- paste0("mcp-repl-", target, ".tar.gz")
-  base <- "https://github.com/posit-dev/mcp-repl/releases"
+mcp_console_url <- function(release = MCP_CONSOLE_RELEASE, target = MCP_CONSOLE_TARGET) {
+  asset <- paste0("mcp-console-", target, ".tar.gz")
+  base <- "https://github.com/posit-dev/mcp-console/releases"
   if (identical(release, "latest")) {
     file.path(base, "latest", "download", asset)
   } else {
@@ -83,25 +90,28 @@ mcp_repl_url <- function(release = MCP_REPL_RELEASE, target = MCP_REPL_TARGET) {
   }
 }
 
-fetch_mcp_repl <- function(dest = "bin/mcp-repl") {
-  if (file.exists(dest)) {
+fetch_mcp_console <- function(dest = MCP_CONSOLE_DIR) {
+  if (all(file.exists(MCP_CONSOLE_FILES))) {
     message("Using existing ", dest, " (delete it to fetch a fresh release)")
     return(invisible(dest))
   }
-  url <- mcp_repl_url()
+  url <- mcp_console_url()
   message("Downloading ", url)
   archive <- tempfile(fileext = ".tar.gz")
-  extracted <- tempfile("mcp-repl-")
+  extracted <- tempfile("mcp-console-")
   on.exit(unlink(c(archive, extracted), recursive = TRUE), add = TRUE)
   utils::download.file(url, archive, mode = "wb", quiet = TRUE)
   utils::untar(archive, exdir = extracted)
-  binary <- file.path(extracted, paste0("mcp-repl-", MCP_REPL_TARGET), "mcp-repl")
-  if (!file.exists(binary)) {
-    stop("The release archive did not contain ", basename(binary), " where expected.")
+  inside <- sub(paste0("^", MCP_CONSOLE_DIR, "/"), "", MCP_CONSOLE_FILES)
+  missing <- inside[!file.exists(file.path(extracted, inside))]
+  if (length(missing)) {
+    stop("The release archive did not contain ", paste(missing, collapse = ", "), " where expected.")
   }
-  dir.create(dirname(dest), showWarnings = FALSE, recursive = TRUE)
-  file.copy(binary, dest, overwrite = TRUE)
-  Sys.chmod(dest, "0755")
+  for (file in inside) {
+    dir.create(file.path(dest, dirname(file)), showWarnings = FALSE, recursive = TRUE)
+    file.copy(file.path(extracted, file), file.path(dest, file), overwrite = TRUE)
+    Sys.chmod(file.path(dest, file), "0755")
+  }
   invisible(dest)
 }
 
@@ -207,8 +217,8 @@ deploy <- function(targets = names(deployables)) {
       call. = FALSE
     )
   }
-  if (any(vapply(deployables[targets], function(t) "bin/mcp-repl" %in% t$files, logical(1)))) {
-    fetch_mcp_repl()
+  if (any(vapply(deployables[targets], function(t) any(MCP_CONSOLE_FILES %in% t$files), logical(1)))) {
+    fetch_mcp_console()
   }
 
   who <- connect_account(url, api_key)

@@ -15,16 +15,16 @@ output:
 The live report runner.
 
 This is the opt-in path: it calls a model, so it needs credentials and the
-mcp-repl binary, and it is never part of the default build. A clean clone still
+mcp-console binary, and it is never part of the default build. A clean clone still
 produces every talk artifact from the seeded generator with neither. deploy.R
 publishes it to Posit Connect with those two things supplied.
 
-What it does, in order: resolve the sandboxed REPL, write the snapshot to a
-scratch directory, give the model a REPL to look around and a form to hand in
-its answer, then deliver what it handed in -- labelled as a model's work,
+What it does, in order: resolve mcp-console, write the snapshot to a scratch
+directory, give the model a sandboxed R session there to look around and a form
+to hand in its answer, then deliver what it handed in -- labelled as a model's work,
 submitted for review.
 
-The evidence behind each headline is a table the model saved from its own REPL
+The evidence behind each headline is a table the model saved from its own R
 session. The runner checks that it is a well-formed table and takes the model's
 code as its account of how the table was made. Nothing is re-run. That is the
 same bargain the reference implementation strikes, and the reviewer, not the
@@ -39,7 +39,6 @@ here::i_am("weekly-report.Rmd")
 
 library(dplyr)
 library(ellmer)
-library(mcptools)
 
 source(here::here("R", "snapshot_pin.R"))
 source(here::here("R", "live_session.R"))
@@ -48,10 +47,10 @@ source(here::here("R", "token_budget.R"))
 source(here::here("R", "email_preview.R"))
 ```
 
-```{r check-repl}
-# Resolved before any data is staged, so a missing REPL fails at the first
+```{r check-console}
+# Resolved before any data is staged, so a missing console fails at the first
 # chunk. R/live_session.R knows where deploy.R puts the Linux build.
-repl_binary <- live_repl_binary()
+console_binary <- live_console_binary()
 ```
 
 ```{r config}
@@ -63,7 +62,7 @@ MODEL <- inbox_provider()$model
 N_CANDIDATES <- 8L   # brainstormed before choosing
 N_HEADLINES <- 3L    # carried into the email
 
-# A scheduled REPL is an open-ended loop with a bill attached. The notice lets
+# A scheduled R session is an open-ended loop with a bill attached. The notice lets
 # the model finish cleanly; the caps stop it regardless. Both are enforced in
 # R/token_budget.R.
 budget <- token_budget(input_cap = 2e6, output_cap = 1e5, warn_at = 0.8, call_cap = 150)
@@ -87,18 +86,18 @@ snapshot <- funnel_snapshot(read_funnel_cohort())
 # even on a week the model fails to report.
 write_snapshot_pin(board, snapshot)
 
-# The REPL is spawned in a directory holding the snapshot, so its writable
+# The console's project is a directory holding the snapshot, so its writable
 # workspace is that directory and not the repository. Saved tables land there
 # and the tools below read them back.
-scratch <- live_repl_scratch(snapshot, repl_binary)
+scratch <- live_console_scratch(snapshot)
 
 # What earlier runs said, so this one does not repeat it.
 history <- read_headline_history(board)
 ```
 
 ```{r tools}
-# Two capabilities, as the talk describes them: a REPL to look around and a
-# form to hand in the answer. Everything else the model gets is context.
+# Two capabilities, as the talk describes them: an R session to look around
+# and a form to hand in the answer. Everything else the model gets is context.
 staging <- new.env(parent = emptyenv())
 staging$candidates <- NULL
 staging$headlines <- vector("list", N_HEADLINES)
@@ -136,7 +135,7 @@ submit_headline <- ellmer::tool(
     insight <- list(
       title = title, finding = finding, suggested_action = suggested_action,
       metric_definition = metric_definition, caveat = caveat,
-      # Read back from the REPL's directory. The model never retypes numbers.
+      # Read back from the console's directory. The model never retypes numbers.
       evidence = read_live_evidence(scratch$dir, evidence_file),
       reproducible_code = reproducible_code
     )
@@ -187,8 +186,9 @@ submit_report <- ellmer::tool(
 ```
 
 ```{r system-prompt}
-# Data warnings and approved context come from R/live_session.R, shared with
-# the chat app, so both agents are told the same things. Previous headlines
+# What the data means comes from data-dict.yaml, which the chat app hands to
+# commons; approved context comes from R/live_session.R, which the chat uses
+# too. So both agents are told the same things. Previous headlines
 # come from the board, so this run does not repeat them.
 system_prompt <- paste(
   "You write a weekly funnel report for ChickenCloud, a B2B SaaS company.",
@@ -200,7 +200,7 @@ system_prompt <- paste(
     " questions worth asking. 3. Develop the ", N_HEADLINES,
     " best with submit_headline, one call each. 4. Call submit_report."),
   "",
-  live_data_prompt(),
+  live_dictionary_prompt(),
   "",
   live_context_prompt(board, snapshot),
   "",
@@ -236,7 +236,7 @@ failure <- NULL
 # The calling handler runs before the stack unwinds, so the log gets the
 # innermost calls of whatever failed. try() alone keeps only the message.
 result <- try(withCallingHandlers({
-  repl_tools <- live_repl_tools(scratch)
+  console_tools <- live_console_tools(scratch, console_binary)
 
   chat <- ellmer::chat(
     paste0(PROVIDER, "/", MODEL), system_prompt = system_prompt, echo = "none"
@@ -246,15 +246,15 @@ result <- try(withCallingHandlers({
   # result is the only channel back to it mid-run; the callback below can
   # watch the meter but cannot change what the model sees.
   chat$set_tools(lapply(
-    c(repl_tools, list(submit_candidates, submit_headline, submit_report)),
+    c(console_tools, list(submit_candidates, submit_headline, submit_report)),
     deliver_budget_notice, budget = budget
   ))
   chat$on_tool_request(function(request) count_tool_call(budget))
   chat$on_tool_result(function(result) {
     # One log line per tool call, so a Connect run can be followed live and
-    # read back when it does not finish. The REPL reports its own failures as
+    # read back when it does not finish. The console reports R errors as
     # text, not tool errors, so the start of every result is logged too.
-    one_line <- function(x) substr(gsub("\\s+", " ", paste(format(x), collapse = " ")), 1, 160)
+    one_line <- function(x) substr(gsub("\\s+", " ", live_result_text(x)), 1, 160)
     live_log("tool ", result@request@name, if (!is.null(result@error)) {
       paste0(" ERROR: ", one_line(result@error))
     } else {
@@ -263,7 +263,7 @@ result <- try(withCallingHandlers({
     check_token_budget(budget, chat$get_tokens())
   })
 
-  live_log("run started: ", PROVIDER, "/", MODEL, ", ", length(repl_tools), " REPL tools")
+  live_log("run started: ", PROVIDER, "/", MODEL, ", ", length(console_tools), " console tools")
   chat$chat(paste0(
     "Produce this week's report. Explore the snapshot, shortlist at least ",
     N_CANDIDATES, " questions, then develop the ", N_HEADLINES, " best."

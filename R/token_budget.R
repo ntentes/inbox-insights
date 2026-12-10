@@ -72,9 +72,9 @@ count_tool_call <- function(budget) {
 }
 
 # Only what the tool returns changes, and only while a notice is waiting.
-# do.call() with evaluated values rather than inner(...): the tools mcptools
-# builds recover their arguments with match.call(), which cannot see through a
-# forwarded `...`. ellmer itself invokes tools the same way.
+# do.call() with evaluated values rather than inner(...), the way ellmer itself
+# invokes tools. mcp-console's tool marks an argument the model left out by its
+# default value, so only the arguments the model sent are forwarded.
 deliver_budget_notice <- function(tool, budget) {
   inner <- S7::S7_data(tool)
   S7::S7_data(tool) <- function(...) {
@@ -85,6 +85,10 @@ deliver_budget_notice <- function(tool, budget) {
     if (inherits(result, "ellmer::ContentToolResult")) {
       if (is.character(result@value) && length(result@value) == 1L) {
         result@value <- paste0(result@value, "\n\n", notice)
+        budget$pending <- NULL
+      } else if (S7::S7_inherits(result@value, ellmer::ContentText)) {
+        # How mcp-console's tools return their output.
+        result@value <- ellmer::ContentText(paste0(result@value@text, "\n\n", notice))
         budget$pending <- NULL
       }
       return(result)
