@@ -27,7 +27,7 @@ funnel_measures <- function(snapshot) {
   }
   window <- ellmer::type_integer(paste(
     "Measure every lead over this many days from entry, and only leads observed",
-    "that long. 30 is the approved rule. Omit for wins known at the cutoff, which",
+    "that long. 30 is the equal-window comparison. Omit for wins known at the cutoff, which",
     "are not comparable across cohorts of different ages."
   ), required = FALSE)
 

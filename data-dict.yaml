@@ -340,9 +340,10 @@ glossary:
   outcome delay: >
     Recent cohorts have had less time to convert, so their conversion at the
     cutoff is lower even when nothing changed. A raw comparison across cohorts
-    of different ages shows a decline that is only delay. Compare over an
-    equal window from entry (`conversion_30_day`), or say the newest cohort is
-    incomplete.
+    of different ages shows a decline that may be partly or wholly delay.
+    Compare over an equal window from entry (`conversion_30_day`), or say the
+    newest cohort is incomplete. The snapshot cannot say how a cohort will
+    eventually perform.
   equal 30-day window: >
     A rule for comparing cohorts: keep leads with at least 30 days
     of observation, count only wins within 30 days of entry, and show the
