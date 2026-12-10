@@ -82,12 +82,44 @@ live_console_scratch <- function(snapshot) {
 # installation with its installed packages, which on Connect are the bundle's:
 # resolution "disabled" keeps the console from fetching packages on a schedule,
 # and R_LIBS hands the worker the library this process already uses.
+#
+# Both profiles still allow reads anywhere on the host, so the worker is denied
+# the paths that would undo the snapshot: the full cohort (won_eventually is
+# hindsight), the guidance board and the pins cache (pending feedback), and
+# the authored fixtures. And it starts from an empty environment without R's
+# startup files, so the API keys this process holds, or ~/.Renviron would
+# load, never reach code the model wrote.
+live_console_denied_paths <- function() {
+  board <- inbox_board_path()
+  paths <- c(
+    inbox_data_path(), inbox_fixture_path(), inbox_artifact_path(),
+    if (!identical(board, "connect")) board,
+    # Every place pins caches a board's files: tempdir() on Connect, then the
+    # override, then the per-user cache on macOS and Linux.
+    file.path(tempdir(), "pins"), Sys.getenv("PINS_CACHE_DIR"),
+    path.expand(c("~/Library/Caches/pins", "~/.cache/pins")),
+    # Where the keys live locally.
+    path.expand("~/.Renviron"), inbox_path(".Renviron")
+  )
+  paths <- paths[nzchar(paths)]
+  unique(normalizePath(paths[file.exists(paths)], mustWork = TRUE))
+}
+
+live_console_environment <- function() {
+  keep <- Sys.getenv(c("PATH", "HOME", "LANG", "TZ"), unset = NA)
+  c(
+    as.list(keep[!is.na(keep) & nzchar(keep)]),
+    list(R_LIBS = paste(.libPaths(), collapse = .Platform$path.sep))
+  )
+}
+
 live_console_config <- function(sandbox = live_console_sandbox()) {
   mcp.console::ConsoleConfig(
     languages = "r",
-    r = list(executable = file.path(R.home("bin"), "R"), resolution = "disabled"),
-    sandbox = list(profile = sandbox),
-    environment = list(R_LIBS = paste(.libPaths(), collapse = .Platform$path.sep))
+    r = list(executable = file.path(R.home("bin"), "R"), resolution = "disabled", vanilla = TRUE),
+    sandbox = list(profile = sandbox, filesystem = list(deny = live_console_denied_paths())),
+    inherit_environment = FALSE,
+    environment = live_console_environment()
   )
 }
 
