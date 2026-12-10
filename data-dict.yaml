@@ -297,7 +297,7 @@ tables:
         label: Observed for 30 days
         description: >
           The lead has had at least 30 days since entry to convert. The first
-          half of the approved equal-window rule.
+          half of the equal-window rule.
         expr: observation_age_days >= 30
 
       - name: won_within_30_days
@@ -316,7 +316,7 @@ tables:
       - name: conversion_30_day
         label: 30-day conversion
         description: >
-          The approved equal-window conversion: wins within 30 days of entry
+          The equal-window conversion: wins within 30 days of entry
           over leads observed for at least 30 days. Group by `cohort_month`,
           leaving out the month containing the cutoff, to compare cohorts.
           Report `leads_observed_30_days` beside it.
@@ -344,7 +344,7 @@ glossary:
     equal window from entry (`conversion_30_day`), or say the newest cohort is
     incomplete.
   equal 30-day window: >
-    The approved rule for comparing cohorts: keep leads with at least 30 days
+    A rule for comparing cohorts: keep leads with at least 30 days
     of observation, count only wins within 30 days of entry, and show the
     denominator and the observed share. It does not establish eventual
     performance.
