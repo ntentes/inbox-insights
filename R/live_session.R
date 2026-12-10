@@ -84,22 +84,29 @@ live_console_scratch <- function(snapshot) {
 # and R_LIBS hands the worker the library this process already uses.
 #
 # Both profiles still allow reads anywhere on the host, so the worker is denied
-# the paths that would undo the snapshot: the full cohort (won_eventually is
-# hindsight), the guidance board and the pins cache (pending feedback), and
-# the authored fixtures. And it starts from an empty environment without R's
-# startup files, so the API keys this process holds, or ~/.Renviron would
-# load, never reach code the model wrote.
+# the paths that would undo the snapshot or hand it a credential: everything
+# in the project except renv/ (the full cohort with won_eventually, the
+# generator that rebuilds it, figures locked from it, any folder board with
+# pending feedback, .Renviron), the pins caches, and the per-user .Renviron
+# and rsconnect registry. The worker needs none of it: its snapshot and recipes
+# are in the scratch directory. And it starts from an empty environment without
+# R's startup files, so the API keys this process holds never reach code the
+# model wrote.
 live_console_denied_paths <- function() {
+  root <- inbox_root()
+  project <- list.files(root, all.files = TRUE, no.. = TRUE)
   board <- inbox_board_path()
   paths <- c(
-    inbox_data_path(), inbox_fixture_path(), inbox_artifact_path(),
+    file.path(root, setdiff(project, "renv")),
+    # A board folder kept outside the project.
     if (!identical(board, "connect")) board,
     # Every place pins caches a board's files: tempdir() on Connect, then the
     # override, then the per-user cache on macOS and Linux.
     file.path(tempdir(), "pins"), Sys.getenv("PINS_CACHE_DIR"),
+    if (nzchar(Sys.getenv("XDG_CACHE_HOME"))) file.path(Sys.getenv("XDG_CACHE_HOME"), "pins"),
     path.expand(c("~/Library/Caches/pins", "~/.cache/pins")),
-    # Where the keys live locally.
-    path.expand("~/.Renviron"), inbox_path(".Renviron")
+    # Where keys live outside the process environment.
+    path.expand("~/.Renviron"), tools::R_user_dir("rsconnect", "config")
   )
   paths <- paths[nzchar(paths)]
   unique(normalizePath(paths[file.exists(paths)], mustWork = TRUE))
