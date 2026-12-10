@@ -122,7 +122,7 @@ accumulated state, not a second AI system: the same snapshot and
 `data-dict.yaml`, the house recipes as its trusted measures, and the
 directives and headlines as its instructions. Each session gets its own
 conversation and sandboxed R session; charts appear inline, and each answer is
-marked as trusted (a recipe or the governed 30-day definition) or as the
+marked as trusted (a house recipe) or as the
 model's own code.
 
 ## The tools, and why each is here
@@ -143,7 +143,7 @@ weekly-report.Rmd            the scheduled report: prompt, tools, budget, email
 weekly-report.template.html  a doctype and the body: the Connect page is the email
 deploy.R                     publishes all three to Connect, pins the snapshot
 examples/compare_cohorts.R   the entry point: the cohort trap in a dozen lines
-data-dict.yaml               the snapshot's columns, governed definitions, glossary
+data-dict.yaml               the snapshot's columns, 30-day filters, glossary
 
 apps/chat/app.R              the chat app
 apps/feedback/app.R          the feedback and directive-approval app
@@ -263,7 +263,7 @@ the chat can trust and show its work for.
   model is told to use it. Either way the code a reader is handed must be plain
   dplyr against the pinned snapshot, because that is all a reader has.
 - **Answers that say where they came from.** commons follows a trusted path
-  when one fits (a measure or a governed metric) and falls back to SQL or R it
+  when one fits (a house recipe) and falls back to SQL or R it
   writes itself, in a sandboxed R session, when none does. Answers that use the
   data are marked as trusted or as the model's own code, so a reader knows how
   much to lean on a number.

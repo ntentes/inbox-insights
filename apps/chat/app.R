@@ -67,8 +67,8 @@ ui <- page_sidebar(
     },
     hr(),
     p(class = "small text-muted-warm",
-      "Answers marked as trusted come from the house recipes or the dictionary's",
-      "30-day definition. Anything else is code the model wrote, in a sandboxed",
+      "Answers marked as trusted come from the house recipes. Anything else is",
+      "code the model wrote, in a sandboxed",
       "R session over the same snapshot the report used.")
   ),
   div(class = "small text-muted-warm mb-2",

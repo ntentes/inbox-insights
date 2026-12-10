@@ -292,6 +292,11 @@ tables:
           time.
         range: [2026-06-30, 2026-06-30]
 
+    # Row filters only, no metrics. commons lets a metric be grouped by any
+    # documented column and marks the result trusted, so a 30-day conversion
+    # metric grouped by late_industry would be a trusted answer over the wrong
+    # denominator. The trusted 30-day comparison is the house recipe, exposed
+    # to the chat as a measure that only groups by entry-assigned columns.
     definitions:
       - name: observed_30_days
         label: Observed for 30 days
@@ -308,27 +313,6 @@ tables:
           days, so cohorts of different ages are measured over the same window.
         expr: won_as_of AND days_to_won <= 30
 
-      - name: leads
-        label: Leads
-        description: Leads in the rows the metric is evaluated over.
-        expr: ROW_COUNT()
-
-      - name: conversion_30_day
-        label: 30-day conversion
-        description: >
-          The equal-window conversion: wins within 30 days of entry
-          over leads observed for at least 30 days. Group by `cohort_month`,
-          leaving out the month containing the cutoff, to compare cohorts.
-          Report `leads_observed_30_days` beside it.
-        expr: >
-          SUM(CASE WHEN observed_30_days AND won_within_30_days THEN 1 ELSE 0 END)
-          / SUM(CASE WHEN observed_30_days THEN 1 ELSE 0 END)
-
-      - name: leads_observed_30_days
-        label: Leads observed for 30 days
-        description: The denominator of `conversion_30_day`.
-        expr: SUM(CASE WHEN observed_30_days THEN 1 ELSE 0 END)
-
 glossary:
   lead: >
     One prospective sale entering the sales process. Not a company, product
@@ -341,7 +325,8 @@ glossary:
     Recent cohorts have had less time to convert, so their conversion at the
     cutoff is lower even when nothing changed. A raw comparison across cohorts
     of different ages shows a decline that may be partly or wholly delay.
-    Compare over an equal window from entry (`conversion_30_day`), or say the
+    Compare over an equal window from entry (the conversion recipes with
+    `within_days = 30`), or say the
     newest cohort is incomplete. The snapshot cannot say how a cohort will
     eventually perform.
   equal 30-day window: >
