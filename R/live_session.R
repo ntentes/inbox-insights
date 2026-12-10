@@ -85,7 +85,7 @@ live_console_scratch <- function(snapshot) {
 #
 # Both profiles still allow reads anywhere on the host, so the worker is denied
 # the paths that would undo the snapshot or hand it a credential: everything
-# in the project except renv/ (the full cohort with won_eventually, the
+# in the project except renv/ and bin/ (the full cohort with won_eventually, the
 # generator that rebuilds it, figures locked from it, any folder board with
 # pending feedback, .Renviron), the pins caches, and the per-user .Renviron
 # and rsconnect registry. The worker needs none of it: its snapshot and recipes
@@ -97,7 +97,9 @@ live_console_denied_paths <- function() {
   project <- list.files(root, all.files = TRUE, no.. = TRUE)
   board <- inbox_board_path()
   paths <- c(
-    file.path(root, setdiff(project, "renv")),
+    # bin/ stays readable: on Connect it holds the bundled mcp-console, whose
+    # Linux sandbox has to see its own binary and helpers to start the worker.
+    file.path(root, setdiff(project, c("renv", "bin"))),
     # A board folder kept outside the project.
     if (!identical(board, "connect")) board,
     # Every place pins caches a board's files: tempdir() on Connect, then the
@@ -221,7 +223,7 @@ live_snapshot_prompt <- function() {
 
 # data-dict.yaml as prompt text, for the runner. The chat hands the same file to
 # commons, which searches it; a scheduled run has no one to ask, so it gets the
-# whole dictionary up front. Columns, the governed definitions, and the
+# whole dictionary up front. Columns, the 30-day filters, and the
 # glossary, which is where the data's traps are named.
 live_dictionary_prompt <- function(path = here::here(LIVE_DICTIONARY)) {
   dict <- yaml::read_yaml(path)
