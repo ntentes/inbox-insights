@@ -19,8 +19,7 @@
 #
 # Connect hosts are Linux, so a macOS mcp-console is no use there. This script
 # fetches the Linux release into bin/mcp-console/ (gitignored) and bundles it
-# with the report: the binary and the sandbox helpers it runs beside, in the
-# layout the archive ships. The chat does not need it; commons runs its own
+# with the report: the whole release, in the layout the archive ships. The chat does not need it; commons runs its own
 # sandboxed R session. The release is pinned because the sandbox has to work
 # inside a Connect container and the protocol has to match the mcp.console
 # package in renv.lock; neither holds for every release. After changing the
@@ -34,8 +33,15 @@
 MCP_CONSOLE_RELEASE <- "v0.4.0"
 MCP_CONSOLE_TARGET <- "x86_64-unknown-linux-gnu"
 MCP_CONSOLE_DIR <- "bin/mcp-console"
+# Every file in the release, not just the executables: the binary carries a
+# checksum for each file in its bundle, license files included.
+MCP_CONSOLE_EXECUTABLES <- c("bin/mcp-console", "libexec/bwrap", "libexec/mcp-console-sandbox")
 MCP_CONSOLE_FILES <- file.path(MCP_CONSOLE_DIR, c(
-  "bin/mcp-console", "libexec/bwrap", "libexec/mcp-console-sandbox"
+  MCP_CONSOLE_EXECUTABLES,
+  file.path("share/licenses/mcp-console", c(
+    "LICENSE", "NOTICE", "bubblewrap-COPYING", "bubblewrap-NOTICE",
+    "bubblewrap-SOURCE.json", "libcap-NOTICE", "mcp-console-LICENSE"
+  ))
 ))
 
 # Everything the Rmd and the apps source, transitively, plus the files those
@@ -110,7 +116,7 @@ fetch_mcp_console <- function(dest = MCP_CONSOLE_DIR) {
   for (file in inside) {
     dir.create(file.path(dest, dirname(file)), showWarnings = FALSE, recursive = TRUE)
     file.copy(file.path(extracted, file), file.path(dest, file), overwrite = TRUE)
-    Sys.chmod(file.path(dest, file), "0755")
+    Sys.chmod(file.path(dest, file), if (file %in% MCP_CONSOLE_EXECUTABLES) "0755" else "0644")
   }
   invisible(dest)
 }
