@@ -125,7 +125,7 @@ conversation and sandboxed R session; charts appear inline, and each answer is
 marked as trusted (a recipe or the governed 30-day definition) or as the
 model's own code.
 
-## The Posit tools, and why each is here
+## The tools, and why each is here
 
 | Tool | What it does here | Why this one |
 |---|---|---|
@@ -135,9 +135,6 @@ model's own code.
 | [data-dict.yaml](https://data-dict.tidyverse.org/) | The format of `data-dict.yaml`, and the CLI that validates it against the data. | One plain-text file that people and agents can both read and review, which commons consumes directly and the report renders into its prompt. |
 | [Posit Connect](https://posit.co/products/enterprise/connect/) | Runs the report on a schedule and emails it, hosts both apps, holds the shared pins board, and controls who can approve. | The report, the apps and their shared state have to live somewhere that runs unattended, sends email, and knows who a reader is. Connect does all of that for R content, so the project needs no other infrastructure. |
 | [pins](https://pins.rstudio.com/) | The shared state: the snapshot, the headlines of past runs, and the guidance (feedback and approved directives). | Versioned, readable from R anywhere, and backed by Connect in production or a local folder in development, with the same code. |
-| [Shiny](https://shiny.posit.co/) and [shinychat](https://posit-dev.github.io/shinychat/) | The feedback app and the chat app. | Readers reply where they read: from links in the email to small apps on the same server, written in the same language as the report. |
-| [R Markdown](https://rmarkdown.rstudio.com/) | The report runner, `weekly-report.Rmd`. | Connect schedules and emails rendered R Markdown natively, including a custom email body and attachments. |
-| [renv](https://rstudio.github.io/renv/) and [rsconnect](https://rstudio.github.io/rsconnect/) | Pin the package versions; publish the three pieces to Connect. | A clean clone restores exactly the versions this was built with, and Connect rebuilds the same environment from them. |
 
 ## Repository layout
 
@@ -257,12 +254,6 @@ the chat can trust and show its work for.
   report runner renders it into its prompt and the chat hands it to commons,
   so both agents are told the same things about the same columns, in one file
   a person can review.
-- **The equal-window rule as a governed definition.** The dictionary also
-  defines `observed_30_days`, `won_within_30_days`, `conversion_30_day` and its
-  denominator as expressions in data-dict's SQL-like language. commons
-  validates and compiles them to DuckDB SQL, so "30-day conversion by cohort"
-  is one trusted metric call rather than something the model rebuilds by hand,
-  and it gives the same numbers as the house recipe for every complete cohort.
 - **The house recipes as trusted measures.** `R/recipes.R` holds the
   calculations the business relies on: conversion, durations, the stage
   funnel and campaign reach. In the chat, commons offers each one as a measure
