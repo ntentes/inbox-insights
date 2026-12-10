@@ -24,10 +24,6 @@ board <- inbox_board()
 snapshot <- current_snapshot(board)
 latest <- latest_headlines(read_headline_history(board))
 
-# Built once: data, dictionary, measures and context are the same for every
-# reader. Each session gets its own agent, and so its own conversation.
-funnel_commons <- inbox_commons(snapshot, board, latest)
-
 greeting <- function() {
   if (!nrow(latest)) {
     return(paste(
@@ -84,9 +80,11 @@ ui <- page_sidebar(
 
 server <- function(input, output, session) {
   provider <- inbox_provider()
+  # Built per session, not at startup: a directive approved in the feedback app
+  # reaches the next reader who opens the chat, without a restart.
   agent <- commons::agent(
     ellmer::chat(paste0(provider$provider, "/", provider$model), echo = "none"),
-    commons = funnel_commons
+    commons = inbox_commons(snapshot, board, latest)
   )
   commons::commons_server("chat", agent)
 }
