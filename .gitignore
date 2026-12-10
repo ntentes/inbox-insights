@@ -25,6 +25,9 @@
 !/weekly-report.template.html
 !/deploy.R
 
+# What the data means, for the report's prompt and the chat's commons agent
+!/data-dict.yaml
+
 # The apps
 !/apps/
 /apps/*
@@ -35,7 +38,7 @@
 !/R/
 /R/*
 !/R/charts.R
-!/R/chat_plots.R
+!/R/commons_agent.R
 !/R/config.R
 !/R/connect_access.R
 !/R/context_archive.R

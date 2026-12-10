@@ -19,7 +19,7 @@
 #
 # Connect hosts are Linux, so the macOS mcp-repl is no use there. This script
 # fetches the Linux release into bin/ (gitignored) and bundles it with the
-# report and the chat. The release is pinned to one whose sandbox runs inside
+# report. The chat does not need it; commons runs its own sandboxed R session. The release is pinned to one whose sandbox runs inside
 # a Connect container and whose protocol the current mcptools speaks; neither
 # holds for every release. After changing the pin, delete bin/mcp-repl so the
 # next run fetches the new one, and read the first run's log.
@@ -36,8 +36,9 @@ MCP_REPL_TARGET <- "x86_64-unknown-linux-gnu"
 shared_files <- function() {
   c(
     "config.example.R",
+    "data-dict.yaml",
     file.path("R", paste0(c(
-      "charts", "chat_plots", "config", "connect_access", "context_archive", "email_preview", "feedback",
+      "charts", "commons_agent", "config", "connect_access", "context_archive", "email_preview", "feedback",
       "headline_history", "live_report", "live_session", "recipes",
       "report_contract", "snapshot", "snapshot_pin", "theme", "token_budget"
     ), ".R")),
@@ -60,7 +61,7 @@ deployables <- list(
     name = "chickencloud-weekly-insights-chat",
     title = "ChickenCloud Weekly Insights: Chat",
     app = "apps/chat",
-    files = "bin/mcp-repl",
+    files = character(),
     env = "ANTHROPIC_API_KEY"
   ),
   feedback = list(

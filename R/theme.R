@@ -282,11 +282,13 @@ inbox_theme_ggplot <- function(base_size = 16) {
 
 # The apps get the same tokens through bslib rather than a Bootswatch preset. A
 # preset would bring its own palette, making the apps and the email two designs.
-inbox_bs_theme <- function() {
+# The chat passes commons_theme() as the base, which carries commons' chat
+# assets; the tokens below still decide how it looks.
+inbox_bs_theme <- function(base = bslib::bs_theme(version = 5)) {
   p <- INBOX_PALETTE
   bslib::bs_add_rules(
-    bslib::bs_theme(
-      version = 5,
+    bslib::bs_theme_update(
+      base,
       bg = p$page,
       fg = p$ink,
       primary = p$ink,

@@ -1,0 +1,367 @@
+# The machine-readable description of what the model sees: funnel_snapshot(),
+# one table. The report runner turns it into its prompt (R/live_session.R) and
+# the chat hands it to commons (R/commons_agent.R), so the two are told the
+# same things about the same columns. data-dictionary.md stays the longer
+# human reference; when a column changes, change both.
+#
+#   uvx --from data-dict-yaml data-dict validate-spec data-dict.yaml
+
+$version: "0.1.0"
+$learn_more: https://data-dict.tidyverse.org/
+
+name: chickencloud_funnel
+label: ChickenCloud lead funnel snapshot
+description: >
+  Synthetic sales-funnel data for ChickenCloud, a fictional B2B SaaS company
+  selling workflow software, as the model sees it. One table, `snapshot`.
+  Each row is one lead: one prospective sale entering the sales process, not
+  a company, product user or invoice. The population is every lead that
+  entered on or before the cutoff (`snapshot_as_of`). Dates after the cutoff
+  are blanked, attributes captured at a later stage are hidden until that
+  stage is visible, and durations are recomputed afterwards. There is no
+  hindsight column.
+details: >
+  The data are generated from a fixed seed, and the business meanings here
+  are an invented interpretation, not facts about a real company. The table is
+  built by `funnel_snapshot()` from the cleaned cohort. Dates are calendar
+  dates and durations elapsed calendar days. A blank is not zero and does not
+  say what will eventually happen. Stages are milestones reached, not
+  exclusive status buckets: a won lead also reached the earlier stages, so
+  adding stage counts does not count distinct leads. Channel and company size
+  drive progression and delay in the generator; region, industry, campaigns
+  and competitor do not, so differences along them are not causal evidence.
+origin: prep/build_cohort.R
+
+tables:
+  - name: snapshot
+    columns:
+      - name: lead_id
+        label: Lead ID
+        type: string
+        constraints: [primary_key]
+        description: Synthetic key for the sales-process record, assigned at entry.
+        examples: [CC-000001, CC-005369, CC-010735, CC-016101, CC-021468]
+
+      - name: cohort_month
+        label: Entry cohort month
+        type: date
+        constraints: [required]
+        description: >
+          First day of the month the lead entered. Not the month it qualified
+          or won. The month containing the cutoff is incomplete.
+        range: [2025-05-01, 2026-06-01]
+
+      - name: entered_date
+        label: Entered
+        type: date
+        constraints: [required]
+        description: >
+          Date the lead entered the funnel. The origin for cohort membership,
+          observation age and every entry-to-stage duration.
+        range: [2025-05-01, 2026-06-30]
+
+      - name: qualified_date
+        label: Qualified
+        type: date
+        description: >
+          Date qualification was recorded. Blank means not reached, not yet
+          visible at the cutoff, or a skipped checkpoint. A filled value may
+          be inferred; see `qualified_date_backfilled`.
+        range: [2025-05-03, 2026-06-30]
+
+      - name: opportunity_date
+        label: Became an opportunity
+        type: date
+        description: >
+          Date the lead became a concrete commercial opportunity. Same blanks
+          as qualification; see `opportunity_date_backfilled` before using it
+          for a duration.
+        range: [2025-05-08, 2026-06-30]
+
+      - name: won_date
+        label: Won
+        type: date
+        description: >
+          Date of sales success, on or before the cutoff. Not product
+          activation or payment. Blank means no win is visible yet, not that
+          the lead is lost.
+        range: [2025-05-12, 2026-06-30]
+
+      - name: lost_date
+        label: Lost
+        type: date
+        description: >
+          Date the lead closed without a win, on or before the cutoff. A lead
+          with neither a visible win nor a visible loss is still open.
+        range: [2025-05-04, 2026-06-30]
+
+      - name: qualified_date_backfilled
+        type: boolean
+        constraints: [required]
+        description: >
+          TRUE when a skipped qualification date was inferred at the midpoint
+          between entry and the next recorded checkpoint. The date is a guess;
+          any duration from it is fiction.
+
+      - name: opportunity_date_backfilled
+        type: boolean
+        constraints: [required]
+        description: >
+          TRUE when a skipped opportunity date was inferred at the midpoint
+          between qualification and win.
+
+      - name: observation_age_days
+        label: Observation age
+        type: number(quantity)
+        units: days
+        constraints: [required]
+        description: >
+          Cutoff minus `entered_date`: how long the lead has had to progress.
+          Keeps increasing after a lead wins or is lost.
+        range: [0, 425]
+
+      - name: won_as_of
+        label: Won by the cutoff
+        type: boolean
+        constraints: [required]
+        description: >
+          TRUE when a win is recorded on or before the cutoff. FALSE includes
+          both losses and leads whose outcome is not yet known. Not a 30-day
+          outcome; see the `won_within_30_days` definition.
+
+      - name: days_to_qualified
+        type: number(quantity)
+        units: days
+        description: >
+          `qualified_date` minus `entered_date`. Blank when either is blank or
+          the difference is negative. Use only where
+          `use_for_time_to_qualified`.
+        range: [1, 120]
+
+      - name: days_to_opportunity
+        type: number(quantity)
+        units: days
+        description: >
+          `opportunity_date` minus `entered_date`. Use only where
+          `use_for_time_to_opportunity`.
+        range: [3, 193]
+
+      - name: days_to_won
+        type: number(quantity)
+        units: days
+        description: >
+          `won_date` minus `entered_date`. Use only where `use_for_time_to_won`
+          for a duration; the 30-day outcome uses it on every won lead.
+        range: [6, 352]
+
+      - name: days_qualified_to_opportunity
+        type: number(quantity)
+        units: days
+        description: "`opportunity_date` minus `qualified_date`."
+        range: [1, 191]
+
+      - name: days_opportunity_to_won
+        type: number(quantity)
+        units: days
+        description: "`won_date` minus `opportunity_date`."
+        range: [1, 271]
+
+      - name: use_for_time_to_qualified
+        type: boolean
+        constraints: [required]
+        description: >
+          Qualification was actually recorded and its duration is
+          nonnegative. Governs time summaries only: never filter a conversion
+          denominator by it.
+
+      - name: use_for_time_to_opportunity
+        type: boolean
+        constraints: [required]
+        description: >
+          Qualification is eligible, opportunity was actually recorded, and
+          both durations to it are nonnegative.
+
+      - name: use_for_time_to_won
+        type: boolean
+        constraints: [required]
+        description: >
+          Opportunity is eligible and both durations to the win are
+          nonnegative: a usable recorded path, not merely a plausible
+          entry-to-win difference.
+
+      - name: channel
+        type: enum
+        values:
+          Organic Search: An unpaid search result.
+          Paid Search: A search advertisement.
+          Social: Social media, paid or unpaid.
+          Email: Marketing email.
+          Referral: A recommendation from a customer or other contact.
+          Direct: A direct visit or contact with no other source.
+          Partner: An introduction by a commercial partner.
+        constraints: [required]
+        description: >
+          The one recorded acquisition source, assigned at entry. Safe for
+          grouping a full-funnel denominator. Not an attribution model.
+
+      - name: company_size
+        type: enum
+        values: [Small, Medium, Large, Enterprise]
+        constraints: [required]
+        description: >
+          Size segment of the prospective customer, assigned at entry. Safe for
+          full-funnel grouping. Enterprise leads convert materially more slowly.
+
+      - name: region
+        type: enum
+        values:
+          North America: North America
+          EMEA: Europe, Middle East and Africa
+          APAC: Asia-Pacific
+          LATAM: Latin America
+        constraints: [required]
+        description: >
+          Commercial region of the prospect, assigned at entry. Safe for
+          full-funnel grouping.
+
+      - name: campaigns
+        type: string
+        constraints: [required]
+        description: >
+          One to four campaign labels, sorted and joined with ", ". Several per
+          lead, so this is not a grouping dimension: splitting it counts a lead
+          once per campaign. Count touches, never leads.
+        details: >
+          Labels: Spring Workflow Webinar, Approval Automation Guide, Team Plan
+          Promo, Workflow Tips Newsletter, Process Automation Ebook, Regional
+          Roadshow, Customer Referral Push, Team Efficiency Report. The order
+          is alphabetical, not chronological, and nothing records spend,
+          exposure or causal attribution.
+        examples:
+          - Approval Automation Guide
+          - Customer Referral Push, Spring Workflow Webinar
+          - Approval Automation Guide, Process Automation Ebook, Regional Roadshow
+
+      - name: late_industry
+        label: Industry (captured at qualification)
+        type: enum
+        values:
+          - Manufacturing
+          - Retail
+          - Technology
+          - Financial Services
+          - Healthcare
+          - Public Sector
+          - Education
+        description: >
+          Captured at qualification, so blank for every lead that has not
+          qualified. Grouping a full-funnel denominator by it silently turns
+          the denominator into "leads that qualified". Blank is not an
+          "unknown industry" group.
+
+      - name: late_deal_value
+        label: Estimated deal value (captured at opportunity)
+        type: number(quantity)
+        units: synthetic currency units
+        description: >
+          Estimated size of the proposed deal, captured at opportunity. Blank
+          is not a zero-value deal. Not realized revenue, MRR or ARR.
+        range: [1105, 1263348]
+
+      - name: late_competitor
+        label: Competitor (captured at opportunity)
+        type: enum
+        values:
+          - Sagebrush Software
+          - Dustdevil Cloud
+          - Mesa Systems
+          - Prickly Pear Apps
+          - no competitor identified
+        description: >
+          One identified alternative provider, captured at opportunity. Blank
+          means the lead has not reached opportunity, which is different from
+          the recorded value "no competitor identified".
+
+      - name: snapshot_as_of
+        label: Cutoff
+        type: date
+        constraints: [required]
+        description: >
+          The cutoff the snapshot was built at, repeated on every row. Nothing
+          after it is known. Not today's date and not the report's approval
+          time.
+        range: [2026-06-30, 2026-06-30]
+
+    definitions:
+      - name: observed_30_days
+        label: Observed for 30 days
+        description: >
+          The lead has had at least 30 days since entry to convert. The first
+          half of the approved equal-window rule.
+        expr: observation_age_days >= 30
+
+      - name: won_within_30_days
+        label: Won within 30 days of entry
+        description: >
+          A win visible at the cutoff and no more than 30 days after entry. The
+          second half of the rule: older cohorts stop accumulating wins at 30
+          days, so cohorts of different ages are measured over the same window.
+        expr: won_as_of AND days_to_won <= 30
+
+      - name: leads
+        label: Leads
+        description: Leads in the rows the metric is evaluated over.
+        expr: ROW_COUNT()
+
+      - name: conversion_30_day
+        label: 30-day conversion
+        description: >
+          The approved equal-window conversion: wins within 30 days of entry
+          over leads observed for at least 30 days. Group by `cohort_month`,
+          leaving out the month containing the cutoff, to compare cohorts.
+          Report `leads_observed_30_days` beside it.
+        expr: >
+          SUM(CASE WHEN observed_30_days AND won_within_30_days THEN 1 ELSE 0 END)
+          / SUM(CASE WHEN observed_30_days THEN 1 ELSE 0 END)
+
+      - name: leads_observed_30_days
+        label: Leads observed for 30 days
+        description: The denominator of `conversion_30_day`.
+        expr: SUM(CASE WHEN observed_30_days THEN 1 ELSE 0 END)
+
+glossary:
+  lead: >
+    One prospective sale entering the sales process. Not a company, product
+    user or invoice; there is no company identifier.
+  cohort: Leads grouped by the calendar month they entered (`cohort_month`).
+  cutoff: >
+    The as-of date of the snapshot. Everything after it is unknown, and recent
+    cohorts are still converting at it.
+  outcome delay: >
+    Recent cohorts have had less time to convert, so their conversion at the
+    cutoff is lower even when nothing changed. A raw comparison across cohorts
+    of different ages shows a decline that is only delay. Compare over an
+    equal window from entry (`conversion_30_day`), or say the newest cohort is
+    incomplete.
+  equal 30-day window: >
+    The approved rule for comparing cohorts: keep leads with at least 30 days
+    of observation, count only wins within 30 days of entry, and show the
+    denominator and the observed share. It does not establish eventual
+    performance.
+  late-populated attribute: >
+    A `late_` column, captured partway down the funnel and blank for leads
+    that stopped earlier. Never group a full-funnel denominator by one; use
+    channel, company_size or region, which are assigned at entry.
+  touch: >
+    One lead-campaign membership. A lead with three campaigns is three
+    touches, so touch counts do not sum to leads.
+  backfilled date: >
+    A skipped checkpoint date inferred at the midpoint of its neighbours. Good
+    enough for stage order, fiction for a duration; the `use_for_time_*` flags
+    say which durations are trustworthy.
+  hindsight: >
+    Any knowledge of what happened after the cutoff. The snapshot has none,
+    and an answer should not imply any.
+  reporting period: >
+    The 28 days the weekly report covers. Distinct from weekly delivery,
+    monthly entry cohorts and the 30-day outcome window.

@@ -4,7 +4,10 @@ source(here::here("R", "context_archive.R"))
 # What the report runner and the chat app share: where the sandboxed REPL is,
 # how a snapshot is handed to it, and what the model is told about the data and
 # the approved context. Two agents warned differently about the same traps
-# would be two AI systems; the point is that there is one.
+# would be two AI systems; the point is that there is one. What the data means
+# comes from data-dict.yaml, which the chat hands to commons as it is.
+
+LIVE_DICTIONARY <- "data-dict.yaml"
 
 # deploy.R bundles a Linux build at bin/mcp-repl for Connect. Locally that file
 # is the wrong architecture, so it is used only if it runs. The installer puts
