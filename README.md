@@ -35,6 +35,37 @@ from the same data, with the same rules, in a sandboxed R session.
 <p align="center"><sub>The top of one weekly email, as it lands in the inbox and
 as Connect renders it: the same HTML.</sub></p>
 
+## Changes since the talk
+
+The abstract above describes the project as presented. Two things have moved
+on since:
+
+- **mcp-repl is now [mcp-console](https://github.com/posit-dev/mcp-console).**
+  The project was renamed, and its R package, `mcp.console`, now adds it to an
+  ellmer chat directly. The report runner uses `mcp.console::console_tools()`
+  in place of mcptools and a hand-written `mcp-repl.json`, with the whole
+  console configuration set in code: R only, the `workspace` sandbox profile
+  (renamed from `workspace-write`; `INBOX_REPL_SANDBOX` is now
+  `INBOX_CONSOLE_SANDBOX`), and no package downloads. The Linux
+  release now ships sandbox helpers beside the binary, so `deploy.R` bundles
+  `bin/mcp-console/` rather than a single file, and only with the report.
+- **The chat and the data context are built on
+  [commons](https://posit-dev.github.io/commons/) and
+  [data-dict.yaml](https://data-dict.tidyverse.org/).** `data-dict.yaml`
+  describes the snapshot the model sees: every column, the data's traps as a
+  glossary, and the approved 30-day rule as governed definitions
+  (`conversion_30_day` and its denominator). The chat is now a commons agent
+  over that snapshot and dictionary, with the house recipes as trusted
+  measures and the approved directives and latest headlines as its
+  instructions. commons supplies the sandboxed R session, inline plots, and a
+  marker on every answer saying whether it came from trusted code or from code
+  the model wrote, so `R/chat_plots.R` is gone. The report runner reads the
+  same dictionary into its prompt, so both are still told the same things.
+
+The context archive, the feedback and approval flow, and the email are
+unchanged. These changes need ellmer 0.5, shinychat 0.5 and S7 1.0, which
+`renv.lock` now pins.
+
 ## The loop
 
 ```
@@ -50,14 +81,18 @@ as Connect renders it: the same HTML.</sub></p>
                                      └───┬────────────────┬───────────┬───┘
                                          │                │           │
       weekly-report.Rmd ◄────────────────┘   apps/feedback│  apps/chat│
-      ellmer + mcp-repl, scheduled            corrections ─┘  questions┘
-      ─► email via rsc_email_body_html        ─► directives    ─► answers computed
-      ─► weekly-headlines                                        in R, with plots
+      ellmer + mcp-console, scheduled         corrections ─┘  questions┘
+      ─► email via rsc_email_body_html        ─► directives    ─► commons agent:
+      ─► weekly-headlines                                        recipes, R, plots
+
+      data-dict.yaml: what every column means, read by both the report and the chat
 ```
 
-**The report** (`weekly-report.Rmd`) gives a model a sandboxed R session over a
-frozen snapshot of the funnel, the house recipes for the calculations the
-business relies on, the approved directives, and the headlines of earlier runs.
+**The report** (`weekly-report.Rmd`) gives a model a sandboxed R session
+([mcp-console](https://github.com/posit-dev/mcp-console)) over a frozen
+snapshot of the funnel, the house recipes for the calculations the business
+relies on, the data dictionary, the approved directives, and the headlines of
+earlier runs.
 It asks for candidate questions, three developed headlines, and a submitted
 report. On success the email goes out and the headlines are pinned. On
 failure nothing is sent and the page shows the whole conversation.
@@ -71,11 +106,14 @@ login and anyone can approve. From the next run on, every report and chat is
 given the directive.
 
 **The chat app** (`apps/chat/app.R`) allows a user to ask questions about the
-results in the report, or ask the agent to investigate something else. The app
-is a thin interface over the same accumulated state, not a second AI system:
-the same snapshot, recipes, directives and headlines go into its prompt, each
-session gets its own `mcp-repl`, and a chart the model saves, or merely
-prints, in that session is shown inline.
+results in the report, or ask the agent to investigate something else. It is a
+[commons](https://posit-dev.github.io/commons/) agent over the same
+accumulated state, not a second AI system: the same snapshot and
+`data-dict.yaml`, the house recipes as its trusted measures, and the
+directives and headlines as its instructions. Each session gets its own
+conversation and sandboxed R session; charts appear inline, and each answer is
+marked as trusted (a recipe or the governed 30-day definition) or as the
+model's own code.
 
 ## Repository layout
 
@@ -83,6 +121,7 @@ prints, in that session is shown inline.
 weekly-report.Rmd            the scheduled report: prompt, tools, budget, email
 weekly-report.template.html  a doctype and the body: the Connect page is the email
 deploy.R                     publishes all three to Connect, pins the snapshot
+data-dict.yaml               the snapshot's columns, governed definitions, glossary
 
 apps/chat/app.R              the chat app
 apps/feedback/app.R          the feedback and directive-approval app
@@ -92,12 +131,12 @@ R/snapshot.R                 the snapshot contract: cutoff stamped and verified
 R/recipes.R                  the house recipes for conversion, timing, funnel, reach
 R/report_contract.R          report envelope, validators, headline metrics
 R/live_report.R              a model's report: evidence tables, limits, formatting
-R/live_session.R             what report and chat share: REPL, prompts, transcript
+R/live_session.R             the runner's console, the dictionary prompt, context
+R/commons_agent.R            the chat's commons agent: measures and instructions
 R/headline_history.R         the weekly-headlines pin and the prompt built from it
 R/snapshot_pin.R             the funnel-snapshot pin
 R/feedback.R                 guidance state: feedback, directives, approvals
 R/context_archive.R          what the model may know: definitions and directives
-R/chat_plots.R               how a chart drawn in the sandbox reaches the reader
 R/connect_access.R           who counts as a collaborator on Connect
 R/token_budget.R             caps and the wrap-up notice for an unattended run
 R/email_preview.R            the one email layout, page and mail alike
@@ -133,8 +172,10 @@ Rscript prep/generate_data.R
 Rscript prep/build_cohort.R
 ```
 
-For local runs, install `mcp-repl`
-(`curl -fsSL https://raw.githubusercontent.com/posit-dev/mcp-repl/main/scripts/install.sh | sh`).
+For a local report run, install `mcp-console` (`uv tool install mcp-console`;
+see [its install guide](https://github.com/posit-dev/mcp-console/blob/main/docs/CLIENTS.md)).
+The chat needs no extra binary: commons runs its own sandboxed R session. To
+check the dictionary, `uvx --from data-dict-yaml data-dict validate-spec data-dict.yaml`.
 Locally the board is a versioned folder at `board/`; set `INBOX_BOARD` to use
 another folder, or `INBOX_BOARD=connect` to use the Connect board from your
 laptop.
@@ -152,7 +193,7 @@ Rscript deploy.R              # report, chat, feedback, then pins the snapshot
 Rscript deploy.R report       # or: chat, feedback
 ```
 
-The script fetches the Linux `mcp-repl` release into `bin/`, bundles each piece
+The script fetches the Linux `mcp-console` release into `bin/mcp-console/`, bundles each piece
 with the code it sources, registers your server with rsconnect, copies
 `ANTHROPIC_API_KEY` into the report's and the chat's environment, and finally
 pins the snapshot so the apps have data before the report has run. On Connect
@@ -164,18 +205,28 @@ Then, on Connect: run the report once and set its schedule and recipients; open
 the feedback app and initialize the guidance state from the first-run report
 (that approves nothing); open the chat.
 
-The `mcp-repl` release is pinned in `deploy.R` to one whose Linux sandbox runs
-inside a Connect container and whose protocol the current mcptools speaks; if
-you change the pin, delete `bin/mcp-repl` so the next deploy fetches the new
-build, and watch the first run's log.
+The `mcp-console` release is pinned in `deploy.R` (v0.4.0) so that the binary
+and the `mcp.console` package in `renv.lock` speak the same protocol; if you
+change the pin, delete `bin/mcp-console` so the next deploy fetches the new
+build, and watch the first run's log. Whether a release's Linux sandbox runs
+inside your Connect container depends on the container: check the first run's
+log, and see mcp-console's Linux compatibility notes if it fails.
 
 ## What keeps the report useful
 
 - **The house recipes.** `R/recipes.R` is copied into the sandbox and the model
   is told to use it for conversion, durations, the funnel and campaign reach, so
-  its numbers are computed the way the business computes them. The code it
+  its numbers are computed the way the business computes them. The chat gets
+  the same recipes as commons measures. The code it
   hands in must still be plain dplyr against the pinned snapshot, because that
   is all a reader has.
+- **A dictionary the data cannot disagree with.** `data-dict.yaml` describes
+  the snapshot in the [data-dict.yaml](https://data-dict.tidyverse.org/)
+  format, validates against the data, and names each trap (outcome delay,
+  late-populated attributes, touches, backfilled dates) where the model reads
+  about the column. The approved 30-day rule is in it as a governed
+  definition, which commons compiles to SQL and the tests check against the
+  recipe.
 - **Directives, not prose.** `context_archive()` is the one place that decides
   what the model may know: the initial definitions and the approved directives
   from the feedback app, each with who approved it and when, its id a hash of
@@ -196,7 +247,7 @@ build, and watch the first run's log.
 |---|---|---|
 | `INBOX_BOARD` | `board` locally, `connect` on Connect | folder path, or `connect` for the Connect board |
 | `INBOX_CHAT_PROVIDER`, `INBOX_CHAT_MODEL` | `anthropic`, `claude-sonnet-5` | any provider ellmer knows; the key goes in `~/.Renviron` |
-| `INBOX_REPL_SANDBOX` | `workspace-write` | mcp-repl's sandbox mode |
+| `INBOX_CONSOLE_SANDBOX` | `workspace` | mcp-console's sandbox profile for the report (`read_only` leaves the model unable to save its evidence) |
 | `CONNECT_SERVER`, `CONNECT_API_KEY` | set by Connect for its content | the board, and the app links in the email |
 | `ANTHROPIC_API_KEY` | | copied to the report and the chat by `deploy.R`; easily swapped for another provider's key, or for Ollama locally |
 
