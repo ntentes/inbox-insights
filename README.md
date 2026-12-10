@@ -14,12 +14,17 @@ orchestrated and scheduled using Posit Connect to ensure consistent delivery of 
 insights.
 
 **When this fits:** There are many ways to give an agent context, and many
-tools now ship with formal context management built in. This project is not
-that. It shows one informal way to crowdsource a context archive for a trusted
-data view. It is a good fit when you have a trusted view, a small reviewing audience, 
-and no formal context layer to lean on. Other [posit::conf(2026)](https://conf.posit.co/) 
-talks cover that larger problem, including more complex context management and managing data 
-agents at scale.
+tools now ship with formal context management built in. This project assumes
+you have none of that infrastructure: no catalog, no warehouse semantic
+layer, no central owner of definitions. It shows one informal way to
+crowdsource a context archive for a trusted data view, with readers proposing
+corrections and a reviewer approving them, on top of two light-weight
+pieces: a `data-dict.yaml` dictionary in the repository and the commons
+package, set up in a single R file. It is a good fit when you have a
+trusted view, a small reviewing audience, and no context platform to lean
+on. Other [posit::conf(2026)](https://conf.posit.co/) talks cover that larger
+problem, including more complex context management and managing data agents
+at scale.
 
 A model writes a weekly funnel report for
 <img src="images/chickencloud-logo-inline.png" alt="ChickenCloud" height="32" align="absmiddle">,
