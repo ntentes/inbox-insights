@@ -20,6 +20,11 @@
 !/renv/activate.R
 !/renv/settings.json
 
+# A two-minute entry point: no credentials, no model
+!/examples/
+/examples/*
+!/examples/compare_cohorts.R
+
 # The report and how it is published
 !/weekly-report.Rmd
 !/weekly-report.template.html

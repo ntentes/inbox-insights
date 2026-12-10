@@ -35,6 +35,41 @@ from the same data, with the same rules, in a sandboxed R session.
 <p align="center"><sub>The top of one weekly email, as it lands in the inbox and
 as Connect renders it: the same HTML.</sub></p>
 
+## Start here: did the newest cohort get worse?
+
+A cohort is every lead that entered the funnel in one month. Read straight off
+the June 30 snapshot, conversion falls from February to May, which looks like a
+sales problem. Give every cohort the same 30 days to win, and May lands in the
+middle of the pack. That trap is the reason this project exists.
+
+After `renv::restore()` (R 4.5), run `Rscript examples/compare_cohorts.R` or
+step through it. It builds the data in memory and needs no model and no
+credentials.
+
+```r
+source("prep/build_cohort.R")
+source("R/recipes.R")
+
+leads <- generate_funnel_raw()
+cohorts <- build_funnel_cohort(leads)
+snapshot <- funnel_snapshot(cohorts)
+
+# What share of each cohort had won by the date of the email?
+by_email_date <- cohort_conversion(snapshot)
+print(tail(by_email_date, 4))
+
+# What share won within its first 30 days?
+first_30_days <- cohort_conversion(snapshot, within_days = 30)
+print(tail(first_30_days, 4))
+```
+
+`won` and `leads` are the numerator and denominator, and
+`share_of_group_observed` says how much of each cohort had the full 30 days.
+Neither table says how a cohort will eventually perform. The rest of this
+README is about getting a model to make the second comparison, not the first,
+every week. [Open the example](examples/compare_cohorts.R) ·
+[Read the recipe](R/recipes.R)
+
 ## The loop
 
 ```
@@ -104,6 +139,7 @@ model's own code.
 weekly-report.Rmd            the scheduled report: prompt, tools, budget, email
 weekly-report.template.html  a doctype and the body: the Connect page is the email
 deploy.R                     publishes all three to Connect, pins the snapshot
+examples/compare_cohorts.R   the entry point: the cohort trap in a dozen lines
 data-dict.yaml               the snapshot's columns, governed definitions, glossary
 
 apps/chat/app.R              the chat app
