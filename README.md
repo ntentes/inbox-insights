@@ -6,7 +6,7 @@ The proof of concept behind the [posit::conf(2026)](https://conf.posit.co/) talk
 reporting using AI agents when you don't have access to a formal context management system. 
 The talk details a system designed to prevent AI analysis errors by providing the agent 
 with a context archive, including data dictionaries, business logic through prewritten 
-'house recipe' functions, and the mcp-repl package for safe, unsupervised code execution. Included 
+'house recipe' functions, and [MCP Console](https://github.com/posit-dev/mcp-console) for safe, unsupervised code execution. Included 
 is a walkthrough of the complete lifecycle: generating an automated report via R Markdown, 
 utilizing a feedback app to correct AI interpretations of data, and providing stakeholders 
 with a Shiny-based chat application for deeper investigation. The entire workflow is 
@@ -17,7 +17,7 @@ insights.
 tools now ship with formal context management built in. This project is not
 that. It shows one informal way to crowdsource a context archive for a trusted
 data view. It is a good fit when you have a trusted view, a small reviewing audience, 
-and no formal context layerto lean on. Other [posit::conf(2026)](https://conf.posit.co/) 
+and no formal context layer to lean on. Other [posit::conf(2026)](https://conf.posit.co/) 
 talks cover that larger problem, including more complex context management and managing data 
 agents at scale.
 
@@ -35,37 +35,6 @@ from the same data, with the same rules, in a sandboxed R session.
 <p align="center"><sub>The top of one weekly email, as it lands in the inbox and
 as Connect renders it: the same HTML.</sub></p>
 
-## Changes since the talk
-
-The abstract above describes the project as presented. Two things have moved
-on since:
-
-- **mcp-repl is now [mcp-console](https://github.com/posit-dev/mcp-console).**
-  The project was renamed, and its R package, `mcp.console`, now adds it to an
-  ellmer chat directly. The report runner uses `mcp.console::console_tools()`
-  in place of mcptools and a hand-written `mcp-repl.json`, with the whole
-  console configuration set in code: R only, the `workspace` sandbox profile
-  (renamed from `workspace-write`; `INBOX_REPL_SANDBOX` is now
-  `INBOX_CONSOLE_SANDBOX`), and no package downloads. The Linux
-  release now ships sandbox helpers beside the binary, so `deploy.R` bundles
-  `bin/mcp-console/` rather than a single file, and only with the report.
-- **The chat and the data context are built on
-  [commons](https://posit-dev.github.io/commons/) and
-  [data-dict.yaml](https://data-dict.tidyverse.org/).** `data-dict.yaml`
-  describes the snapshot the model sees: every column, the data's traps as a
-  glossary, and the approved 30-day rule as governed definitions
-  (`conversion_30_day` and its denominator). The chat is now a commons agent
-  over that snapshot and dictionary, with the house recipes as trusted
-  measures and the approved directives and latest headlines as its
-  instructions. commons supplies the sandboxed R session, inline plots, and a
-  marker on every answer saying whether it came from trusted code or from code
-  the model wrote, so `R/chat_plots.R` is gone. The report runner reads the
-  same dictionary into its prompt, so both are still told the same things.
-
-The context archive, the feedback and approval flow, and the email are
-unchanged. These changes need ellmer 0.5, shinychat 0.5 and S7 1.0, which
-`renv.lock` now pins.
-
 ## The loop
 
 ```
@@ -81,7 +50,7 @@ unchanged. These changes need ellmer 0.5, shinychat 0.5 and S7 1.0, which
                                      └───┬────────────────┬───────────┬───┘
                                          │                │           │
       weekly-report.Rmd ◄────────────────┘   apps/feedback│  apps/chat│
-      ellmer + mcp-console, scheduled         corrections ─┘  questions┘
+      ellmer + MCP Console, scheduled         corrections ─┘  questions┘
       ─► email via rsc_email_body_html        ─► directives    ─► commons agent:
       ─► weekly-headlines                                        recipes, R, plots
 
@@ -89,7 +58,7 @@ unchanged. These changes need ellmer 0.5, shinychat 0.5 and S7 1.0, which
 ```
 
 **The report** (`weekly-report.Rmd`) gives a model a sandboxed R session
-([mcp-console](https://github.com/posit-dev/mcp-console)) over a frozen
+([MCP Console](https://github.com/posit-dev/mcp-console)) over a frozen
 snapshot of the funnel, the house recipes for the calculations the business
 relies on, the data dictionary, the approved directives, and the headlines of
 earlier runs.
@@ -114,6 +83,20 @@ directives and headlines as its instructions. Each session gets its own
 conversation and sandboxed R session; charts appear inline, and each answer is
 marked as trusted (a recipe or the governed 30-day definition) or as the
 model's own code.
+
+## The Posit tools, and why each is here
+
+| Tool | What it does here | Why this one |
+|---|---|---|
+| [ellmer](https://ellmer.tidyverse.org/) | Calls the model from R: the report's conversation, its tools (`submit_candidates`, `submit_headline`, `submit_report`), token counts for the budget. | The whole pipeline is R, and ellmer speaks to any major provider through one interface, so switching models is a setting (`INBOX_CHAT_PROVIDER`) rather than a rewrite. Tool calling is first-class, which is how the report hands in structured headlines instead of free text. |
+| [MCP Console](https://github.com/posit-dev/mcp-console) | Gives the report's model a persistent, sandboxed R session over the snapshot, through the `mcp.console` R package. | An unattended model needs to explore data the way an analyst does, keeping state between steps, without being able to touch anything else. MCP Console enforces that at the operating-system level, not by asking the model nicely. |
+| [commons](https://posit-dev.github.io/commons/) | Builds the chat agent from the snapshot, the dictionary, the recipes as measures, and the approved directives. | It is designed for exactly this: trusted calculations first, the model's own code only when none fits, and provenance on the answer. It also brings the chat's sandboxed R session, plots and Shiny UI. See Simon Couch and Sara Altman's posit::conf(2026) keynote, [Correct, reproducible, and transparent data agents](https://www.youtube.com/watch?v=QhWhz2V1jaw). |
+| [data-dict.yaml](https://data-dict.tidyverse.org/) | The format of `data-dict.yaml`, and the CLI that validates it against the data. | One plain-text file that people and agents can both read and review, which commons consumes directly and the report renders into its prompt. |
+| [Posit Connect](https://posit.co/products/enterprise/connect/) | Runs the report on a schedule and emails it, hosts both apps, holds the shared pins board, and controls who can approve. | The report, the apps and their shared state have to live somewhere that runs unattended, sends email, and knows who a reader is. Connect does all of that for R content, so the project needs no other infrastructure. |
+| [pins](https://pins.rstudio.com/) | The shared state: the snapshot, the headlines of past runs, and the guidance (feedback and approved directives). | Versioned, readable from R anywhere, and backed by Connect in production or a local folder in development, with the same code. |
+| [Shiny](https://shiny.posit.co/) and [shinychat](https://posit-dev.github.io/shinychat/) | The feedback app and the chat app. | Readers reply where they read: from links in the email to small apps on the same server, written in the same language as the report. |
+| [R Markdown](https://rmarkdown.rstudio.com/) | The report runner, `weekly-report.Rmd`. | Connect schedules and emails rendered R Markdown natively, including a custom email body and attachments. |
+| [renv](https://rstudio.github.io/renv/) and [rsconnect](https://rstudio.github.io/rsconnect/) | Pin the package versions; publish the three pieces to Connect. | A clean clone restores exactly the versions this was built with, and Connect rebuilds the same environment from them. |
 
 ## Repository layout
 
@@ -172,7 +155,7 @@ Rscript prep/generate_data.R
 Rscript prep/build_cohort.R
 ```
 
-For a local report run, install `mcp-console` (`uv tool install mcp-console`;
+For a local report run, install [MCP Console](https://github.com/posit-dev/mcp-console) (`uv tool install mcp-console`;
 see [its install guide](https://github.com/posit-dev/mcp-console/blob/main/docs/CLIENTS.md)).
 The chat needs no extra binary: commons runs its own sandboxed R session. To
 check the dictionary, `uvx --from data-dict-yaml data-dict validate-spec data-dict.yaml`.
@@ -193,7 +176,7 @@ Rscript deploy.R              # report, chat, feedback, then pins the snapshot
 Rscript deploy.R report       # or: chat, feedback
 ```
 
-The script fetches the Linux `mcp-console` release into `bin/mcp-console/`, bundles each piece
+The script fetches the Linux MCP Console release into `bin/mcp-console/`, bundles each piece
 with the code it sources, registers your server with rsconnect, copies
 `ANTHROPIC_API_KEY` into the report's and the chat's environment, and finally
 pins the snapshot so the apps have data before the report has run. On Connect
@@ -205,34 +188,65 @@ Then, on Connect: run the report once and set its schedule and recipients; open
 the feedback app and initialize the guidance state from the first-run report
 (that approves nothing); open the chat.
 
-The `mcp-console` release is pinned in `deploy.R` (v0.4.0) so that the binary
+The MCP Console release is pinned in `deploy.R` (v0.4.0) so that the binary
 and the `mcp.console` package in `renv.lock` speak the same protocol; if you
 change the pin, delete `bin/mcp-console` so the next deploy fetches the new
 build, and watch the first run's log. Whether a release's Linux sandbox runs
 inside your Connect container depends on the container: check the first run's
-log, and see mcp-console's Linux compatibility notes if it fails.
+log, and see MCP Console's Linux compatibility notes if it fails.
 
 ## What keeps the report useful
 
-- **The house recipes.** `R/recipes.R` is copied into the sandbox and the model
-  is told to use it for conversion, durations, the funnel and campaign reach, so
-  its numbers are computed the way the business computes them. The chat gets
-  the same recipes as commons measures. The code it
-  hands in must still be plain dplyr against the pinned snapshot, because that
-  is all a reader has.
-- **A dictionary the data cannot disagree with.** `data-dict.yaml` describes
-  the snapshot in the [data-dict.yaml](https://data-dict.tidyverse.org/)
-  format, validates against the data, and names each trap (outcome delay,
-  late-populated attributes, touches, backfilled dates) where the model reads
-  about the column. The approved 30-day rule is in it as a governed
-  definition, which commons compiles to SQL and the tests check against the
-  recipe.
+The report and the chat are only as good as the context they are given. Most of
+that context lives in two places: a data dictionary both agents read, and
+[commons](https://posit-dev.github.io/commons/), which turns the dictionary and the house recipes into calculations
+the chat can trust and show its work for.
+
+- **A data dictionary the data cannot disagree with.** `data-dict.yaml`
+  describes the frozen snapshot in the
+  [data-dict.yaml](https://data-dict.tidyverse.org/) format: what a row is,
+  what every column means and when it is filled in, its allowed values and
+  ranges, and a glossary that names each trap in this data (outcome delay,
+  late-populated attributes, multi-campaign touches, backfilled dates,
+  hindsight). It is a contract, not just documentation: the data-dict CLI
+  checks the file against the format
+  (`uvx --from data-dict-yaml data-dict validate-spec data-dict.yaml`) and,
+  given the snapshot as Parquet, checks the data against the file. The
+  report runner renders it into its prompt and the chat hands it to commons,
+  so both agents are told the same things about the same columns, in one file
+  a person can review.
+- **The equal-window rule as a governed definition.** The dictionary also
+  defines `observed_30_days`, `won_within_30_days`, `conversion_30_day` and its
+  denominator as expressions in data-dict's SQL-like language. commons
+  validates and compiles them to DuckDB SQL, so "30-day conversion by cohort"
+  is one trusted metric call rather than something the model rebuilds by hand,
+  and it gives the same numbers as the house recipe for every complete cohort.
+- **The house recipes as trusted measures.** `R/recipes.R` holds the
+  calculations the business relies on: conversion, durations, the stage
+  funnel and campaign reach. In the chat, commons offers each one as a measure
+  the agent searches for and calls before writing code of its own; the measure
+  only lets the model group by entry-assigned columns, which the recipes
+  require. In the report, the same file is copied into the sandbox and the
+  model is told to use it. Either way the code a reader is handed must be plain
+  dplyr against the pinned snapshot, because that is all a reader has.
+- **Answers that say where they came from.** commons follows a trusted path
+  when one fits (a measure or a governed metric) and falls back to SQL or R it
+  writes itself, in a sandboxed R session, when none does. Answers that use the
+  data are marked as trusted or as the model's own code, so a reader knows how
+  much to lean on a number.
 - **Directives, not prose.** `context_archive()` is the one place that decides
   what the model may know: the initial definitions and the approved directives
   from the feedback app, each with who approved it and when, its id a hash of
   its text so a directive edited afterwards is refused. Feedback must be
-  approved by a collaborator on the feedback app before it reaches the next
-  prompt.
+  approved by a collaborator on the feedback app before it reaches either
+  agent: the report's prompt, or the chat's commons instructions, which are
+  rebuilt for every new chat session.
+- **A sandbox that cannot see past the snapshot.** The report's R session runs
+  in MCP Console with only the snapshot and the recipes in its workspace. It
+  cannot read the rest of the project (the full cohort with its hindsight
+  column, the boards with pending feedback, the generator), the pins caches,
+  `~/.Renviron` or rsconnect's stored keys, and it starts with none of the
+  process's API keys.
 - **Memory of what was said.** Each run appends its headlines to the
   `weekly-headlines` pin and reads the last four runs back, with instructions
   not to repeat them and to say so when building on one.
@@ -247,7 +261,7 @@ log, and see mcp-console's Linux compatibility notes if it fails.
 |---|---|---|
 | `INBOX_BOARD` | `board` locally, `connect` on Connect | folder path, or `connect` for the Connect board |
 | `INBOX_CHAT_PROVIDER`, `INBOX_CHAT_MODEL` | `anthropic`, `claude-sonnet-5` | any provider ellmer knows; the key goes in `~/.Renviron` |
-| `INBOX_CONSOLE_SANDBOX` | `workspace` | mcp-console's sandbox profile for the report (`read_only` leaves the model unable to save its evidence) |
+| `INBOX_CONSOLE_SANDBOX` | `workspace` | MCP Console's sandbox profile for the report (`read_only` leaves the model unable to save its evidence) |
 | `CONNECT_SERVER`, `CONNECT_API_KEY` | set by Connect for its content | the board, and the app links in the email |
 | `ANTHROPIC_API_KEY` | | copied to the report and the chat by `deploy.R`; easily swapped for another provider's key, or for Ollama locally |
 
